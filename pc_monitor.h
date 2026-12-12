@@ -13,6 +13,7 @@
 
 #include "views/bars_view.h"
 #include "views/connect_view.h"
+#include "views/dashboard_view.h"
 #include "views/status_view.h"
 
 #define TAG                   "PCMonitor"
@@ -24,6 +25,13 @@
 #define BAR_X     30
 #define BAR_WIDTH 97
 
+// How many past samples (1 per second) are kept for the CPU/GPU graphs.
+// Matches the inner width of a dashboard tile: one pixel column per second.
+#define HISTORY_SIZE 55
+
+// Value the backend sends when a network speed is not available
+#define NET_SPEED_UNAVAILABLE 0xFFFF
+
 typedef enum {
     BtStateChecking,
     BtStateInactive,
@@ -32,6 +40,12 @@ typedef enum {
     BtStateNoData,
     BtStateLost
 } BtState;
+
+typedef enum {
+    ViewModeDashboard, // 2x2 tiles: CPU, GPU, RAM, NET
+    ViewModeBars, // classic list of progress bars
+    ViewModeCount
+} ViewMode;
 
 #pragma pack(push, 1)
 typedef struct {
@@ -43,8 +57,16 @@ typedef struct {
     uint16_t vram_max;
     uint8_t vram_usage;
     char vram_unit[4];
+    // Added in 1.2.0. Packed speed: top 2 bits = unit (0 KB/s, 1 MB/s, 2 GB/s),
+    // low 14 bits = value * 10. 0xFFFF = not available.
+    uint16_t net_rx;
+    uint16_t net_tx;
 } DataStruct;
 #pragma pack(pop)
+
+// Size of the packet sent by backends before network stats were added.
+// Still accepted so an old backend keeps working with this app.
+#define DATA_STRUCT_LEGACY_SIZE offsetof(DataStruct, net_rx)
 
 typedef struct {
     Bt* bt;
@@ -59,4 +81,11 @@ typedef struct {
     DataStruct data;
     uint8_t lines_count;
     uint32_t last_packet;
+
+    ViewMode view_mode;
+    // Ring buffers with the last HISTORY_SIZE readings, used for graphs
+    uint8_t cpu_history[HISTORY_SIZE];
+    uint8_t gpu_history[HISTORY_SIZE];
+    uint8_t history_pos; // index where the next sample will be written
+    uint8_t history_len; // how many samples are filled so far
 } PcMonitorApp;
