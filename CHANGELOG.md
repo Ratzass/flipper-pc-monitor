@@ -1,3 +1,7 @@
+## 1.3.0
+
+- CPU and GPU temperature on the dashboard tiles (needs backend with temperature support)
+
 ## 1.2.0
 
 - New dashboard screen: CPU, GPU, RAM and NET tiles with 55-second CPU/GPU graphs

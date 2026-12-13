@@ -52,11 +52,15 @@ typedef struct {
     uint8_t cpu_usage;
     uint16_t ram_max;
     uint8_t ram_usage;
-    char ram_unit[4];
+    char ram_unit[3];
+    // Added in 1.3.0 in the spare last byte of the old 4-byte unit text.
+    // Whole °C, 0 = not available (old backends always sent 0 here).
+    uint8_t cpu_temp;
     uint8_t gpu_usage;
     uint16_t vram_max;
     uint8_t vram_usage;
-    char vram_unit[4];
+    char vram_unit[3];
+    uint8_t gpu_temp;
     // Added in 1.2.0. Packed speed: top 2 bits = unit (0 KB/s, 1 MB/s, 2 GB/s),
     // low 14 bits = value * 10. 0xFFFF = not available.
     uint16_t net_rx;

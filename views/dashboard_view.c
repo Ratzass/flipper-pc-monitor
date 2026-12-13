@@ -5,7 +5,7 @@
  *
  *  +-------------+ +-------------+
  *  | CPU     42% | | GPU     17% |
- *  | ▁▂▅▇▅▃▂▁▂▃▅ | | ▁▁▂▂▁▁▃▅▂▁▁ |   <- last 55 seconds
+ *  | 54°▅▇▅▃▂▁▂▃ | | 61°▂▁▁▃▅▂▁▁ |   <- temperature + last 55 seconds
  *  +-------------+ +-------------+
  *  | RAM     63% | | NET         |
  *  | 10.1/16.0 GB| | ↓ 12.3 MB/s |
@@ -69,6 +69,32 @@ static void draw_tile(Canvas* canvas, int32_t x, int32_t y, const char* title, c
     }
 }
 
+// "54°" in the top-left corner of the graph, where the oldest samples are.
+// Drawn on a white patch so the graph doesn't run through the digits.
+// 0 = no sensor, then nothing is drawn.
+static void draw_temperature(Canvas* canvas, int32_t x, int32_t y, uint8_t temp) {
+    if(temp == 0) return;
+    char str[5];
+    snprintf(str, sizeof(str), "%u", temp);
+    canvas_set_font(canvas, FontSecondary);
+
+    int32_t tx = x + TILE_PAD;
+    int32_t ty = y + GRAPH_TOP - 1; // top of the patch
+    int32_t w = canvas_string_width(canvas, str) + 5; // digits + degree ring
+
+    canvas_set_color(canvas, ColorWhite);
+    canvas_draw_box(canvas, tx, ty, w + 1, 9);
+    canvas_set_color(canvas, ColorBlack);
+
+    canvas_draw_str(canvas, tx, ty + 8, str);
+    // Degree sign: the Flipper fonts don't have one, so draw a tiny ring
+    int32_t dx = tx + w - 4;
+    canvas_draw_line(canvas, dx + 1, ty + 1, dx + 2, ty + 1);
+    canvas_draw_line(canvas, dx + 1, ty + 4, dx + 2, ty + 4);
+    canvas_draw_line(canvas, dx, ty + 2, dx, ty + 3);
+    canvas_draw_line(canvas, dx + 3, ty + 2, dx + 3, ty + 3);
+}
+
 static void draw_no_data(Canvas* canvas, int32_t x, int32_t y) {
     canvas_set_font(canvas, FontSecondary);
     canvas_draw_str_aligned(
@@ -108,6 +134,7 @@ static void draw_percent_tile(
     int32_t y,
     const char* title,
     uint8_t value,
+    uint8_t temp,
     const uint8_t* history) {
     if(value > 100) {
         draw_tile(canvas, x, y, title, NULL);
@@ -119,6 +146,7 @@ static void draw_percent_tile(
     snprintf(str, sizeof(str), "%u%%", value);
     draw_tile(canvas, x, y, title, str);
     draw_history(canvas, x, y, history, app->history_pos, app->history_len);
+    draw_temperature(canvas, x, y, temp);
 }
 
 static void draw_ram_tile(Canvas* canvas, PcMonitorApp* app, int32_t x, int32_t y) {
@@ -134,8 +162,8 @@ static void draw_ram_tile(Canvas* canvas, PcMonitorApp* app, int32_t x, int32_t 
     draw_tile(canvas, x, y, "RAM", str);
 
     // "10.1/16.0 GB" - ram_max is sent multiplied by 10
-    char unit[5] = {0};
-    memcpy(unit, d->ram_unit, 4);
+    char unit[4] = {0};
+    memcpy(unit, d->ram_unit, sizeof(d->ram_unit));
     float max = d->ram_max * 0.1f;
     float used = max * d->ram_usage * 0.01f;
     // 100+ GB would not fit with decimals, e.g. "127/128 GB"
@@ -186,8 +214,10 @@ void draw_dashboard_view(Canvas* canvas, void* ctx) {
     const int32_t right = TILE_W + TILE_GAP;
     const int32_t bottom = TILE_H + TILE_GAP;
 
-    draw_percent_tile(canvas, app, 0, 0, "CPU", app->data.cpu_usage, app->cpu_history);
-    draw_percent_tile(canvas, app, right, 0, "GPU", app->data.gpu_usage, app->gpu_history);
+    draw_percent_tile(
+        canvas, app, 0, 0, "CPU", app->data.cpu_usage, app->data.cpu_temp, app->cpu_history);
+    draw_percent_tile(
+        canvas, app, right, 0, "GPU", app->data.gpu_usage, app->data.gpu_temp, app->gpu_history);
     draw_ram_tile(canvas, app, 0, bottom);
     draw_net_tile(canvas, app, right, bottom);
 }
