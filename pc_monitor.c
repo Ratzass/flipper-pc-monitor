@@ -10,7 +10,10 @@ static void render_callback(Canvas* canvas, void* ctx) {
         break;
 
     case BtStateRecieving:
-        draw_bars_view(canvas, app);
+        if(app->view_mode == ViewModeDashboard)
+            draw_dashboard_view(canvas, app);
+        else
+            draw_bars_view(canvas, app);
         break;
 
     default:
@@ -37,8 +40,19 @@ static uint16_t bt_serial_callback(SerialServiceEvent event, void* ctx) {
             sizeof(DataStruct),
             (char*)event.data.buffer);
 
-        if(event.data.size == sizeof(DataStruct)) {
-            memcpy(&app->data, event.data.buffer, sizeof(DataStruct));
+        // Accept both the current packet and the shorter one from older backends
+        if(event.data.size == sizeof(DataStruct) ||
+           event.data.size == DATA_STRUCT_LEGACY_SIZE) {
+            app->data.net_rx = NET_SPEED_UNAVAILABLE;
+            app->data.net_tx = NET_SPEED_UNAVAILABLE;
+            memcpy(&app->data, event.data.buffer, event.data.size);
+
+            // Remember values for the graphs
+            app->cpu_history[app->history_pos] = app->data.cpu_usage;
+            app->gpu_history[app->history_pos] = app->data.gpu_usage;
+            app->history_pos = (app->history_pos + 1) % HISTORY_SIZE;
+            if(app->history_len < HISTORY_SIZE) app->history_len++;
+
             app->bt_state = BtStateRecieving;
             app->last_packet = furi_hal_rtc_get_timestamp();
 
@@ -46,6 +60,9 @@ static uint16_t bt_serial_callback(SerialServiceEvent event, void* ctx) {
             notification_message(app->notification, &sequence_display_backlight_on);
 
             notification_message(app->notification, &sequence_blink_blue_10);
+
+            // Ask the GUI to redraw with the new numbers
+            view_port_update(app->view_port);
         }
     }
 
@@ -54,6 +71,8 @@ static uint16_t bt_serial_callback(SerialServiceEvent event, void* ctx) {
 
 static PcMonitorApp* pc_monitor_alloc() {
     PcMonitorApp* app = malloc(sizeof(PcMonitorApp));
+    memset(app, 0, sizeof(PcMonitorApp));
+    app->view_mode = ViewModeDashboard;
     app->view_port = view_port_alloc();
     app->event_queue = furi_message_queue_alloc(8, sizeof(InputEvent));
     app->notification = furi_record_open(RECORD_NOTIFICATION);
@@ -107,11 +126,23 @@ int32_t pc_monitor_app(void* p) {
     while(true) {
         if(furi_message_queue_get(app->event_queue, &event, 1) == FuriStatusOk) {
             if(event.type == InputTypeShort && event.key == InputKeyBack) break;
+
+            // OK / Left / Right switch between the dashboard and the bars list
+            if(event.type == InputTypeShort &&
+               (event.key == InputKeyOk || event.key == InputKeyRight)) {
+                app->view_mode = (app->view_mode + 1) % ViewModeCount;
+                view_port_update(app->view_port);
+            } else if(event.type == InputTypeShort && event.key == InputKeyLeft) {
+                app->view_mode = (app->view_mode + ViewModeCount - 1) % ViewModeCount;
+                view_port_update(app->view_port);
+            }
         }
 
         if(app->bt_state == BtStateRecieving &&
-           (furi_hal_rtc_get_timestamp() - app->last_packet > 5))
+           (furi_hal_rtc_get_timestamp() - app->last_packet > 5)) {
             app->bt_state = BtStateLost;
+            view_port_update(app->view_port);
+        }
     }
 
     ble_profile_serial_set_event_callback(app->ble_serial_profile, 0, NULL, NULL);

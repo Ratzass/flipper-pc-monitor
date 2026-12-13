@@ -24,6 +24,11 @@ jobs:
             sdk-channel: dev
           - name: release channel
             sdk-channel: release
+          # Momentum firmware (mntm-012 = API 87.1)
+          - name: Momentum release
+            sdk-channel: release
+            sdk-index-url: https://up.momentum-fw.dev/firmware/directory.json
+            artifact-suffix: momentum
           # You can add unofficial channels here. See ufbt action docs for more info.
     name: 'ufbt: Build for ${{ matrix.name }}'
     steps:
@@ -34,10 +39,11 @@ jobs:
         id: build-app
         with:
           sdk-channel: ${{ matrix.sdk-channel }}
+          sdk-index-url: ${{ matrix.sdk-index-url }}
       - name: Upload app artifacts
         uses: actions/upload-artifact@v7
         with:
           # See ufbt action docs for other output variables
-          name: ${{ github.event.repository.name }}-${{ matrix.sdk-channel }}-${{ steps.build-app.outputs.suffix }}
+          name: ${{ github.event.repository.name }}-${{ matrix.artifact-suffix || matrix.sdk-channel }}-${{ steps.build-app.outputs.suffix }}
           path: ${{ steps.build-app.outputs.fap-artifacts }}
           if-no-files-found: error
